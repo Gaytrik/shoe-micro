@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Shoe Store</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 500px; margin: 40px auto; }
+    input { display: block; margin: 6px 0; padding: 8px; width: 100%; box-sizing: border-box; }
+    button { padding: 8px 14px; margin: 4px 4px 4px 0; cursor: pointer; }
+    li { margin: 10px 0; }
+    #msg { color: #0a7; margin: 10px 0; }
+  </style>
+</head>
+<body>
+  <h2>Shoe Store</h2>
+  <p id="msg"></p>
+
+  <div id="authBox">
+    <input id="email" placeholder="email" value="test@test.com">
+    <input id="password" placeholder="password" type="password" value="123456">
+    <button onclick="register()">Register</button>
+    <button onclick="login()">Login</button>
+  </div>
+
+  <div id="shopBox" style="display:none">
+    <button onclick="logout()">Logout</button>
+    <h3>Shoes</h3>
+    <ul id="list"></ul>
+  </div>
+
+<script>
+const API = 'http://localhost:3000';
+
+function show(text) { document.getElementById('msg').textContent = text; }
+
+async function request(path, options = {}) {
+  const token = localStorage.getItem('token');
+  const res = await fetch(API + path, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token && { Authorization: `Bearer ${token}` }),
+    },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Request fail hui');
+  return data;
+}
+
+function creds() {
+  return JSON.stringify({
+    email: document.getElementById('email').value,
+    password: document.getElementById('password').value,
+  });
+}
+
+async function register() {
+  try {
+    const d = await request('/auth/register', { method: 'POST', body: creds() });
+    show(d.message);
+  } catch (e) { show(e.message); }
+}
+
+async function login() {
+  try {
+    const d = await request('/auth/login', { method: 'POST', body: creds() });
+    localStorage.setItem('token', d.token);
+    show('Login ho gaya');
+    refresh();
+  } catch (e) { show(e.message); }
+}
+
+function logout() {
+  localStorage.removeItem('token');
+  refresh();
+}
+
+async function buy(id) {
+  try {
+    const o = await request('/orders', { method: 'POST', body: JSON.stringify({ productId: id }) });
+    show(`Order ho gaya: ${o.shoe} (id ${o.id})`);
+    loadProducts();
+  } catch (e) { show(e.message); }
+}
+
+async function loadProducts() {
+  const products = await request('/products');
+  const list = document.getElementById('list');
+  list.innerHTML = '';
+  products.forEach((p) => {
+    const li = document.createElement('li');
+    li.textContent = `${p.shoe} (stock: ${p.stock}) `;
+    const btn = document.createElement('button');
+    btn.textContent = p.stock > 0 ? 'Buy' : 'Out of stock';
+    btn.disabled = p.stock < 1;
+    btn.onclick = () => buy(p.id);
+    li.appendChild(btn);
+    list.appendChild(li);
+  });
+}
+
+function refresh() {
+  const loggedIn = !!localStorage.getItem('token');
+  document.getElementById('authBox').style.display = loggedIn ? 'none' : 'block';
+  document.getElementById('shopBox').style.display = loggedIn ? 'block' : 'none';
+  if (loggedIn) loadProducts().catch((e) => show(e.message));
+}
+
+refresh();
+</script>
+</body>
+</html>
